@@ -4,13 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'audit.dart';
+import 'origin.dart';
 import 'store.dart';
 import 'theme.dart';
 
 /// تبويب صفحة الراوتر: الصفحة الأصلية من الراوتر جوه التطبيق، وحواليها شريط بتاعنا.
+///
+/// مفيش تعبئة بيانات دخول في النسخة دي. قراءة أرقام الخط مسموحة بس لو
+/// الصفحة الحالية هي أصل الراوتر المضبوط (شوف origin.dart)، وأي انتقال
+/// لموقع تاني بيتقفل.
 class RouterPageTab extends StatefulWidget {
-  const RouterPageTab({super.key, this.initialMenu});
-  final String? initialMenu;
+  const RouterPageTab({super.key});
 
   @override
   State<RouterPageTab> createState() => RouterPageTabState();
@@ -21,6 +25,7 @@ class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveCli
   String _host = '192.168.1.1';
   String _status = '';
   bool _ready = false;
+  bool _blockedNotice = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -37,14 +42,33 @@ class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveCli
     final c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (req) {
+          final uri = Uri.tryParse(req.url);
+          if (uri == null) return NavigationDecision.prevent;
+          if (uri.scheme == 'about') return NavigationDecision.navigate;
+          if (isConfiguredRouterOrigin(uri, host)) return NavigationDecision.navigate;
+          if (mounted) {
+            setState(() {
+              _blockedNotice = true;
+              _status = 'اتقفل انتقال لموقع تاني (${uri.host}). التطبيق بيفتح صفحة الراوتر بس.';
+            });
+          }
+          return NavigationDecision.prevent;
+        },
         onPageFinished: (url) {
-          if (mounted) setState(() => _status = 'الصفحة جاهزة');
+          if (!mounted) return;
+          final uri = Uri.tryParse(url);
+          final ok = uri != null && isConfiguredRouterOrigin(uri, host);
+          setState(() {
+            _blockedNotice = !ok && uri != null && uri.scheme != 'about';
+            _status = ok ? 'الصفحة جاهزة' : 'الصفحة الحالية مش أصل الراوتر — قراءة الأرقام مقفولة.';
+          });
         },
         onWebResourceError: (e) {
           if (mounted) setState(() => _status = 'الصفحة مش راضية تفتح: ${e.description}');
         },
       ))
-      ..loadRequest(Uri.parse('http://$host/'));
+      ..loadRequest(routerUri(host));
     if (!mounted) return;
     setState(() {
       _controller = c;
@@ -55,54 +79,26 @@ class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveCli
 
   Future<void> reload() async => _controller?.reload();
 
-  Future<void> _fillLogin() async {
+  Future<bool> _currentPageIsRouter() async {
     final c = _controller;
-    if (c == null) return;
-    final creds = await Store.loadCreds(_host);
-    if (creds == null) {
-      setState(() => _status = 'مفيش بيانات محفوظة. اقفل التطبيق وافتحه واكتبها.');
-      return;
-    }
-    final js = '''
-(function(){
-  function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0;}
-  var pw=[].slice.call(document.querySelectorAll('input[type=password]')).filter(vis)[0];
-  var cands=[].slice.call(document.querySelectorAll('input[type=text],input[type=tel],input:not([type])')).filter(vis);
-  var uu=null;
-  for(var i=0;i<cands.length;i++){
-    var n=((cands[i].name||'')+' '+(cands[i].id||'')+' '+(cands[i].placeholder||'')).toLowerCase();
-    if(/user|name|account|login|admin/.test(n)){uu=cands[i];break;}
-  }
-  if(!uu&&cands.length)uu=cands[0];
-  function set(el,v){if(!el)return false;el.focus();el.value=v;
-    el.dispatchEvent(new Event('input',{bubbles:true}));
-    el.dispatchEvent(new Event('change',{bubbles:true}));return true;}
-  var a=set(uu,${jsonEncode(creds['u'])}),b=set(pw,${jsonEncode(creds['p'])});
-  return JSON.stringify({u:a,p:b});
-})()
-''';
+    if (c == null) return false;
     try {
-      final res = await c.runJavaScriptReturningResult(js);
-      final s = res.toString();
-      final okU = s.contains('"u":true') || s.contains('\\"u\\":true');
-      final okP = s.contains('"p":true') || s.contains('\\"p\\":true');
-      setState(() {
-        if (okU && okP) {
-          _status = 'تمت تعبئة البيانات. راجع الخانات قبل ما تدوس «دخول».';
-        } else if (okP || okU) {
-          _status = 'عبّيت خانة واحدة بس. كمّل التانية بنفسك.';
-        } else {
-          _status = 'مش لاقي خانات دخول في الصفحة دي — اكتب البيانات بنفسك.';
-        }
-      });
-    } catch (e) {
-      setState(() => _status = 'مقدرتش أعبّي الخانات: $e');
+      final url = await c.currentUrl();
+      if (url == null) return false;
+      final uri = Uri.tryParse(url);
+      return uri != null && isConfiguredRouterOrigin(uri, _host);
+    } catch (_) {
+      return false;
     }
   }
 
   Future<void> _readStats() async {
     final c = _controller;
     if (c == null) return;
+    if (!await _currentPageIsRouter()) {
+      setState(() => _status = 'مش هقرا أرقام من صفحة مش أصل الراوتر. افتح صفحة الراوتر الأول.');
+      return;
+    }
     try {
       final res = await c.runJavaScriptReturningResult("(document.body && document.body.innerText) || ''");
       var text = res is String ? res : res.toString();
@@ -144,11 +140,6 @@ class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveCli
                 icon: const Icon(Icons.refresh, size: 20, color: C.txt),
               ),
               IconButton(
-                tooltip: 'تعبئة الدخول',
-                onPressed: _fillLogin,
-                icon: const Icon(Icons.key_outlined, size: 20, color: C.txt),
-              ),
-              IconButton(
                 tooltip: 'اقرأ أرقام الخط',
                 onPressed: _readStats,
                 icon: const Icon(Icons.analytics_outlined, size: 20, color: C.txt),
@@ -159,8 +150,24 @@ class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveCli
                   _status.isEmpty ? 'http://$_host' : _status,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: C.muted),
+                  style: TextStyle(fontSize: 11.5, color: _blockedNotice ? C.warn : C.muted),
                 ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          width: double.infinity,
+          color: const Color(0xFF2A1F08),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.lock_open_outlined, size: 15, color: C.warn),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(plainHttpWarning,
+                    style: const TextStyle(fontSize: 11, color: Color(0xFFFFD28A), height: 1.6)),
               ),
             ],
           ),

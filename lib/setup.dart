@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart';
+import 'origin.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -109,7 +110,9 @@ class _SetupScreenState extends State<SetupScreen> {
                       child: Text(_busy ? '...' : 'ابدأ'),
                     ),
                   ),
-                  const Note('بتتخزن على الموبايل بس، مشفّرة بمفتاح جوه Android Keystore، ومش بتتبعت لأي سيرفر. التطبيق بيسجّل الدخول في صفحة الراوتر بنفسه بعد كده من غير ما تسأل تاني.'),
+                  const Note('بتتخزن على الموبايل بس، مشفّرة بمفتاح جوه Android Keystore، ومش بتتبعت لأي سيرفر.'),
+                  const Note(autofillPausedNote, color: C.warn),
+                  const Note(plainHttpWarning, color: C.muted),
                 ],
               ),
             ),
