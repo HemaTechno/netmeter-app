@@ -1,38 +1,27 @@
-import 'dart:convert';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// كل حاجة بتتخزن على الجهاز: بيانات الدخول في التخزين الآمن (Keystore/Keychain)،
-/// والإعدادات والقياسات في SharedPreferences. مفيش أي إرسال لأي سيرفر.
+/// التخزين على الجهاز. مفيش أي باسورد راوتر بيتخزن في التطبيق:
+/// القياس والفحص مش محتاجينه، وصفحة الراوتر المستخدم بيسجّل فيها بنفسه.
+///
+/// المكتبة الآمنة موجودة في النسخة دي لغرض واحد: مسح أي بيانات دخول
+/// اتخزنت في نسخة قديمة (build-4 وأقدم) مرة واحدة.
 class Store {
-  // افتراضيًا المكتبة بتشفّر بمفتاح جوه Android Keystore وتحفظ النص المشفّر
-  // في SharedPreferences — من غير ما نحتاج API 23 ولا إعدادات إضافية.
   static const _secure = FlutterSecureStorage();
+  static const _purgeFlag = 'legacy_creds_purged_v1';
 
-  static String _key(String host) => 'cred_$host';
-
-  static Future<void> saveCreds(String host, String user, String pass) async {
-    await _secure.write(key: _key(host), value: jsonEncode({'u': user, 'p': pass}));
-  }
-
-  static Future<Map<String, String>?> loadCreds(String host) async {
-    final v = await _secure.read(key: _key(host));
-    if (v == null || v.isEmpty) return null;
+  /// مسح أي بيانات دخول قديمة من التخزين الآمن. بتتنفّذ مرة واحدة بس.
+  static Future<void> purgeLegacyCredentials() async {
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool(_purgeFlag) == true) return;
     try {
-      final m = jsonDecode(v) as Map<String, dynamic>;
-      return {'u': (m['u'] ?? '') as String, 'p': (m['p'] ?? '') as String};
+      await _secure.deleteAll();
     } catch (_) {
-      return null;
+      // لو فشل المسح، بنحاول تاني في التشغيل الجاي.
+      return;
     }
+    await p.setBool(_purgeFlag, true);
   }
-
-  static Future<bool> hasCreds(String host) async {
-    final v = await _secure.read(key: _key(host));
-    return v != null && v.isNotEmpty;
-  }
-
-  static Future<void> clearCreds(String host) => _secure.delete(key: _key(host));
 
   static Future<String?> get(String key) async {
     final p = await SharedPreferences.getInstance();

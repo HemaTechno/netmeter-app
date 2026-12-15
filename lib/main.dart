@@ -5,11 +5,13 @@ import 'compare.dart';
 import 'measure.dart';
 import 'password.dart';
 import 'router.dart';
-import 'setup.dart';
 import 'store.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // مسح أي بيانات دخول راوتر اتخزنت في نسخة قديمة.
+  await Store.purgeLegacyCredentials();
   runApp(const NetMeterApp());
 }
 
@@ -24,42 +26,8 @@ class NetMeterApp extends StatelessWidget {
       theme: buildTheme(),
       locale: const Locale('ar'),
       builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
-      home: const StartGate(),
+      home: const HomeShell(),
     );
-  }
-}
-
-/// أول ما التطبيق يفتح: لو فيه بيانات محفوظة يدخل على طول، وإلا شاشة الإعداد.
-class StartGate extends StatefulWidget {
-  const StartGate({super.key});
-  @override
-  State<StartGate> createState() => _StartGateState();
-}
-
-class _StartGateState extends State<StartGate> {
-  bool? _ready;
-
-  @override
-  void initState() {
-    super.initState();
-    _check();
-  }
-
-  Future<void> _check() async {
-    final host = await Store.get('router_host');
-    final has = host == null || host.isEmpty ? false : await Store.hasCreds(host);
-    if (mounted) setState(() => _ready = has);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_ready == null) {
-      return const Scaffold(
-        backgroundColor: C.bg,
-        body: Center(child: CircularProgressIndicator(color: C.accent)),
-      );
-    }
-    return _ready! ? const HomeShell() : const SetupScreen();
   }
 }
 

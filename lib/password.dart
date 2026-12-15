@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'store.dart';
 import 'theme.dart';
 
 /// تبويب تغيير كلمة السر: بيولّد باسورد قوي، ويفتح صفحة الراوتر على المكان
@@ -151,31 +150,10 @@ class _PasswordTabState extends State<PasswordTab> {
           ),
         ),
         AppCard(
-          title: 'باسورد التطبيق نفسه',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'لو غيّرت باسورد دخول الراوتر، حدّثه هنا عشان التطبيق يفضل يعرف يدخل.',
-                style: TextStyle(fontSize: 12.5, color: C.muted, height: 1.7),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () async {
-                    final host = await Store.get('router_host') ?? '192.168.1.1';
-                    await Store.clearCreds(host);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('اتمسحت بيانات الدخول المحفوظة. اقفل التطبيق وافتحه لتكتبها من جديد.'),
-                      backgroundColor: C.card2,
-                    ));
-                  },
-                  child: const Text('امسح بيانات الدخول المحفوظة'),
-                ),
-              ),
-            ],
+          title: 'التطبيق مش بيحفظ باسورد الراوتر',
+          child: const Text(
+            'مفيش أي باسورد راوتر بيتخزن في التطبيق. القياس وفحص الإعدادات شغالين من غير ما تدخل بيانات دخول، ولما تحتاج تعدّل حاجة بتسجّل دخول في صفحة الراوتر بنفسك.',
+            style: TextStyle(fontSize: 12.5, color: C.muted, height: 1.7),
           ),
         ),
       ],

@@ -23,6 +23,7 @@ class RouterPageTab extends StatefulWidget {
 class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveClientMixin {
   WebViewController? _controller;
   String _host = '192.168.1.1';
+  final TextEditingController _hostController = TextEditingController();
   String _status = '';
   bool _ready = false;
   bool _blockedNotice = false;
@@ -73,8 +74,22 @@ class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveCli
     setState(() {
       _controller = c;
       _host = host;
+      _hostController.text = host;
       _ready = true;
     });
+  }
+
+  Future<void> _saveHost() async {
+    final v = _hostController.text.trim();
+    if (v.isEmpty) return;
+    await Store.set('router_host', v);
+    await _boot();
+  }
+
+  @override
+  void dispose() {
+    _hostController.dispose();
+    super.dispose();
   }
 
   Future<void> reload() async => _controller?.reload();
@@ -129,6 +144,30 @@ class RouterPageTabState extends State<RouterPageTab> with AutomaticKeepAliveCli
     final c = _controller;
     return Column(
       children: [
+        Container(
+          color: C.card,
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+          child: Row(
+            children: [
+              const Text('عنوان الراوتر', style: TextStyle(fontSize: 11.5, color: C.muted)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _hostController,
+                  keyboardType: TextInputType.number,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    hintText: '192.168.1.1',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              TextButton(onPressed: _saveHost, child: const Text('حفظ')),
+            ],
+          ),
+        ),
         Container(
           color: C.card,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
